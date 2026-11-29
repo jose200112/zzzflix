@@ -182,7 +182,7 @@ resource "aws_apigatewayv2_api" "comments" {
       "http://localhost:5173",
     ]
     allow_methods = ["GET", "POST", "OPTIONS"]
-    allow_headers = ["content-type"]
+    allow_headers = ["content-type", "authorization"]
     max_age       = 3600
   }
 }
