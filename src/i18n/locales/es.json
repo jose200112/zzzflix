@@ -2,6 +2,13 @@
   "meta": {
     "title": "ZZZFlix — Películas y series que te dejarán dormido"
   },
+  "hero": {
+    "tagline": "Películas y series para quedarte dormido. Cada título tiene una puntuación de sueño (1-\u20605\u00a0💤) votada por la comunidad."
+  },
+  "footer": {
+    "project": "Proyecto personal",
+    "code": "código en GitHub"
+  },
   "nav": {
     "home": "Inicio",
     "movies": "Películas",

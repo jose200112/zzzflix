@@ -2,6 +2,13 @@
   "meta": {
     "title": "ZZZFlix — Filme und Serien, bei denen du einschläfst"
   },
+  "hero": {
+    "tagline": "Filme und Serien zum Einschlafen. Jeder Titel hat einen Schlafwert (1-\u20605\u00a0💤), bewertet von der Community."
+  },
+  "footer": {
+    "project": "Persönliches Projekt",
+    "code": "Quellcode auf GitHub"
+  },
   "nav": {
     "home": "Start",
     "movies": "Filme",

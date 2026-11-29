@@ -2,6 +2,13 @@
   "meta": {
     "title": "ZZZFlix — Movies and series that will put you to sleep"
   },
+  "hero": {
+    "tagline": "Movies and series to fall asleep to. Every title has a sleep score (1-\u20605\u00a0💤) rated by the community."
+  },
+  "footer": {
+    "project": "Personal project",
+    "code": "source on GitHub"
+  },
   "nav": {
     "home": "Home",
     "movies": "Movies",
