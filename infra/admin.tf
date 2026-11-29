@@ -279,8 +279,13 @@ resource "aws_cloudwatch_metric_alarm" "admin_errors" {
 
 # --- Salidas (no son secretas: la web las necesita para iniciar sesión) --
 
+# Dirección del login alojado de Cognito: la usan la salida y la variable de GitHub
+locals {
+  admin_login_domain = "https://${aws_cognito_user_pool_domain.admin.domain}.auth.${data.aws_region.comments.region}.amazoncognito.com"
+}
+
 output "admin_login_domain" {
-  value = "https://${aws_cognito_user_pool_domain.admin.domain}.auth.${data.aws_region.comments.region}.amazoncognito.com"
+  value = local.admin_login_domain
 }
 
 output "admin_client_id" {
