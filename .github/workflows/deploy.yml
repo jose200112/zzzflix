@@ -36,6 +36,8 @@ jobs:
         env:
           VITE_COMMENTS_API_URL: ${{ vars.COMMENTS_API_URL }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          VITE_ADMIN_LOGIN_DOMAIN: ${{ vars.ADMIN_LOGIN_DOMAIN }}
+          VITE_ADMIN_CLIENT_ID: ${{ vars.ADMIN_CLIENT_ID }}
 
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v6

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import NavBar from './components/NavBar'
 import TitleList from './components/TitleList'
@@ -14,6 +14,9 @@ import type { Language } from './i18n'
 import { useTranslation } from 'react-i18next'
 
 const STORAGE_KEY = 'zzzflix:favorites'
+
+// La página de administración va en su propio trozo: no pesa en la web pública
+const Admin = lazy(() => import('./pages/Admin'))
 
 function loadFavorites(): number[] {
   try {
@@ -163,6 +166,14 @@ function App() {
                 favoriteIds={favoriteIds}
                 onToggleFavorite={toggleFavorite}
               />
+            }
+          />
+          <Route
+            path="/admin/*"
+            element={
+              <Suspense fallback={null}>
+                <Admin />
+              </Suspense>
             }
           />
         </Routes>
