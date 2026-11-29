@@ -1,4 +1,7 @@
+import { useTranslation } from 'react-i18next'
+
 function Footer() {
+  const { t } = useTranslation()
   return (
     <footer className="footer">
       <a
@@ -15,6 +18,16 @@ function Footer() {
           TMDB
         </a>
         .
+      </p>
+      <p>
+        {t('footer.project')} ·{' '}
+        <a
+          href="https://github.com/jose200112/zzzflix"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t('footer.code')}
+        </a>
       </p>
     </footer>
   )
