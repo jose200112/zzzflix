@@ -1,13 +1,13 @@
 # ---------------------------------------------------------------
 # Página de administración: Amazon Cognito + autorizador JWT + Lambda propia.
 #
-# Parte 1 (solo lectura): inicio de sesión con MFA y rutas GET /admin/* que
-# listan pendientes, reportes, estado y cupo. Las acciones que escriben
-# (aprobar, borrar, banear, cerrar) llegan después.
+# Inicio de sesión con MFA, rutas GET /admin/* que listan pendientes, reportes,
+# estado y cupo, y POST /admin/moderate para actuar: aprobar, rechazar, borrar,
+# descartar reportes, banear y cerrar o abrir los comentarios.
 #
 # Cadena de seguridad: Cognito (contraseña + MFA) -> API Gateway valida el JWT
 # -> la Lambda comprueba otra vez que el correo es el del administrador. Su rol
-# de IAM solo lee la tabla: ni Bedrock ni SSM.
+# de IAM solo toca la tabla (y nunca los contadores): ni Bedrock ni SSM.
 # ---------------------------------------------------------------
 
 locals {
@@ -147,18 +147,40 @@ resource "aws_iam_role_policy_attachment" "admin_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-# Solo lectura sobre la tabla. Scan hace falta para listar los pendientes (no
-# hay índice por estado); la tabla es pequeña. Sin escrituras en esta parte.
+# Permisos sobre la tabla. Scan hace falta para listar los pendientes (no hay
+# índice por estado); la tabla es pequeña. Las transacciones no tienen permiso
+# propio: se autorizan con los de cada operación (PutItem, UpdateItem, DeleteItem).
 data "aws_iam_policy_document" "admin_db" {
   statement {
     sid       = "ReadTable"
     actions   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
     resources = [aws_dynamodb_table.comments.arn]
   }
+
+  statement {
+    sid       = "WriteModeration"
+    actions   = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"]
+    resources = [aws_dynamodb_table.comments.arn]
+  }
+
+  # Un Deny gana a cualquier Allow: ni un fallo en la Lambda de admin puede
+  # tocar los contadores de topes diarios (#limits).
+  statement {
+    sid       = "NeverTouchDailyCaps"
+    effect    = "Deny"
+    actions   = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"]
+    resources = [aws_dynamodb_table.comments.arn]
+
+    condition {
+      test     = "ForAnyValue:StringEquals"
+      variable = "dynamodb:LeadingKeys"
+      values   = ["#limits"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "admin_db" {
-  name   = "dynamodb-read"
+  name   = "dynamodb"
   role   = aws_iam_role.admin.id
   policy = data.aws_iam_policy_document.admin_db.json
 }
@@ -220,6 +242,7 @@ resource "aws_apigatewayv2_route" "admin" {
     "GET /admin/reports",
     "GET /admin/status",
     "GET /admin/usage",
+    "POST /admin/moderate",
   ])
 
   api_id             = aws_apigatewayv2_api.comments.id
