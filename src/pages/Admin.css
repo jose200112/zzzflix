@@ -1,0 +1,135 @@
+.admin {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1rem;
+  text-align: left;
+}
+
+.admin h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+}
+
+.admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.admin-bar .spacer {
+  flex: 1;
+}
+
+.admin button {
+  font: inherit;
+  color: inherit;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 0.4rem;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+
+.admin button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.admin button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.admin button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.admin button.danger {
+  border-color: rgba(255, 110, 110, 0.7);
+}
+
+.admin-card {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.admin-card header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.admin-card header strong {
+  font-size: 1rem;
+  opacity: 1;
+}
+
+.admin-card p {
+  margin: 0.5rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.admin-note {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.admin-note.error {
+  border-left-color: rgb(255, 110, 110);
+}
+
+.admin-usage {
+  display: grid;
+  grid-template-columns: 8rem 1fr auto;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+
+.admin-usage progress {
+  width: 100%;
+}
+
+.admin h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.admin progress {
+  appearance: none;
+  height: 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.admin progress::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.admin progress::-webkit-progress-value {
+  background: #b48cff;
+  border-radius: 999px;
+}
+
+.admin progress::-moz-progress-bar {
+  background: #b48cff;
+}

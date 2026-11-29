@@ -33,3 +33,16 @@ resource "github_actions_variable" "turnstile_site_key" {
   variable_name = "TURNSTILE_SITE_KEY"
   value         = var.turnstile_site_key
 }
+
+# Datos públicos del login de /admin: el build de la web los lee
+resource "github_actions_variable" "admin_login_domain" {
+  repository    = "zzzflix"
+  variable_name = "ADMIN_LOGIN_DOMAIN"
+  value         = local.admin_login_domain
+}
+
+resource "github_actions_variable" "admin_client_id" {
+  repository    = "zzzflix"
+  variable_name = "ADMIN_CLIENT_ID"
+  value         = aws_cognito_user_pool_client.admin.id
+}

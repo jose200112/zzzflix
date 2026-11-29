@@ -5,13 +5,16 @@ import type { Plugin } from 'vite'
 // Content-Security-Policy como etiqueta <meta>: el plan Free de CloudFront
 // no permite cabeceras propias. Solo se inyecta al hacer el build, para no
 // romper la recarga en caliente de "npm run dev".
-function cspMeta(apiUrl: string | undefined): Plugin {
+function cspMeta(
+  apiUrl: string | undefined,
+  loginDomain: string | undefined,
+): Plugin {
   const csp = [
     "default-src 'self'",
     "script-src 'self' https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https://image.tmdb.org",
-    `connect-src 'self'${apiUrl ? ` ${apiUrl}` : ''}`,
+    `connect-src 'self'${apiUrl ? ` ${apiUrl}` : ''}${loginDomain ? ` ${loginDomain}` : ''}`,
     'frame-src https://challenges.cloudflare.com',
     "font-src 'self' data:",
     "object-src 'none'",
@@ -38,6 +41,6 @@ function cspMeta(apiUrl: string | undefined): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   return {
-    plugins: [react(), cspMeta(env.VITE_COMMENTS_API_URL)],
+    plugins: [react(), cspMeta(env.VITE_COMMENTS_API_URL, env.VITE_ADMIN_LOGIN_DOMAIN)],
   }
 })
