@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://zzzflix.josemunozmunoz.dev/sitemap.xml
