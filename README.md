@@ -91,7 +91,7 @@ The site itself is 100% static: there is no server to run or patch. The browser 
 - **SPA routing.** React Router routes such as `/soporiferas` or `/titulo/1398` do not exist as files in S3. CloudFront custom error responses turn 403/404 into `index.html` (status 200), so deep links and refreshes work. Trade-off: genuinely missing files also return the app shell, and the router decides what to show.
 - **CloudFront Free flat-rate plan.** Subscribed from Terraform (`aws_pricingplanmanager_subscription`). It bundles the CDN, DDoS protection and a managed WAF for $0/month with no overage charges: if traffic exceeds the allowance, delivery is throttled instead of billed.
 - **WAF.** A per-IP rate limit and the AWS IP reputation list in front of CloudFront. The Free plan allows up to 5 rules and no CAPTCHA, so the CAPTCHA lives in the comments form (Cloudflare Turnstile) instead.
-- **Security headers.** HSTS, `X-Content-Type-Options` and `X-Frame-Options` through the managed CloudFront response headers policy.
+- **Security headers.** HSTS, `X-Content-Type-Options` and `X-Frame-Options` through the managed CloudFront response headers policy. The Free plan only allows managed policies, so there is no `Permissions-Policy`, and `X-Frame-Options: SAMEORIGIN` is what covers clickjacking.
 - **Automatic moderation with a human fallback.** Every comment goes through Amazon Bedrock Guardrails: content filters (hate, sexual content, violence, misconduct, insults), a profanity word list, and blocking of emails, phone numbers and card or bank-account numbers. If the filter approves, the comment is published immediately and its rating enters the title's average in the same DynamoDB transaction. If it blocks, the comment is rejected with a message and nothing is stored. If the filter is unavailable, the comment is stored as `pending` for manual review. The public endpoint only returns published comments, and React renders their text as plain text, never as HTML. Comment text is processed by AWS in the EU (a cross-region profile limited to EU regions); the logs record only the *type* of a block, never the text.
 - **Defense in depth for the comments API.** The frontend checks are only for UX; the Lambda is the real gate. In order: emergency-switch check, input validation (nickname, length, no links or angle brackets), ban check, Turnstile token verified server-side with Cloudflare, a per-IP daily cap and a global daily cap, an independent daily cap on filter executions, the filter itself, and finally the write. The filter cap exists so that even if another layer fails, the AI never runs more than 50 times a day; once it is reached, new comments are rejected instead of piling up as pending. The caps are atomic conditional updates on DynamoDB counters, so concurrent requests cannot overshoot them, and the counters expire on their own (DynamoDB TTL). IPs are stored only as a salted HMAC, and the salt lives in SSM Parameter Store. API Gateway throttling, a Terraform variable that closes the write endpoints (`comments_enabled`) and the automatic kill switch below act as emergency brakes.
 - **Automatic kill switch.** A CloudWatch alarm on POST attempts (30 or more in 5 minutes) publishes to an SNS topic that invokes a small Lambda. The Lambda sets a flag in DynamoDB, and both write endpoints (comments and reports) start answering 503 while reading keeps working. It is reopened from the moderation script. Detection takes one to three minutes, so API Gateway throttling remains the first line of defence.
@@ -197,6 +197,7 @@ python infra/scripts/moderate.py
 - The filter is a classifier: it can miss things and can block harmless text. The link rule is a pattern (`http://`, `www.` and common domain endings), so addresses with other endings such as `.es` or `.de`, or deliberately disguised ones, can slip through. That is what the report button is for.
 - IP bans are a speed bump: a VPN or a mobile network changes the IP, and a shared IP can affect innocent users.
 - The guardrail runs as its working draft version; a numbered version would make changes reviewable and reversible.
+- The OWASP ZAP scan was a passive baseline of the static front end only. The API and its forms have not been actively tested.
 
 ## Roadmap
 
@@ -210,7 +211,7 @@ python infra/scripts/moderate.py
 - [x] Report button, with a separate Lambda and a minimal IAM role.
 - [x] Secrets in SSM Parameter Store, automatic kill switch and CloudWatch dashboard.
 - [ ] Small admin page (Amazon Cognito) to moderate without the CLI.
-- [ ] OWASP ZAP baseline scan and a review of the security headers.
+- [x] OWASP ZAP baseline scan and a review of the security headers: 0 failures; the remaining warnings are informational or limits of the Free plan (see *Security headers*).
 - [x] Catalog snapshot at curation time: no TMDB token in the frontend.
 
 ## Credits
