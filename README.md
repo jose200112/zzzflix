@@ -15,6 +15,7 @@ A personal portfolio project: a React single-page app deployed on AWS as a stati
 - Detail page per title (`/titulo/:id`) with deep links that survive a page refresh.
 - **Favorites** persisted in the browser (`localStorage`).
 - **Comments** on every title, with a CAPTCHA and automatic moderation: an AI content filter (Amazon Bedrock Guardrails) publishes clean comments instantly and rejects insults, offensive content and personal data. A **report button** sends any published comment to a human review queue.
+- An **admin page** (`/admin`) to moderate without the terminal: sign-in with Amazon Cognito and MFA, a queue of pending and reported comments, and the status of the daily caps.
 - Interface in **Spanish, English and German**, with a language selector.
 - Responsive grid, dark theme.
 
@@ -28,9 +29,10 @@ A personal portfolio project: a React single-page app deployed on AWS as a stati
 | TLS | AWS Certificate Manager |
 | Security | AWS WAF (rate limiting, IP reputation), CloudFront security headers |
 | Cost control | AWS Budgets alerts |
-| Comments API | Amazon API Gateway (HTTP API), two AWS Lambda functions (Node.js 24: comments and reports), Amazon DynamoDB, SSM Parameter Store |
+| Comments API | Amazon API Gateway (HTTP API), AWS Lambda functions (Node.js 24: comments, reports and admin), Amazon DynamoDB, SSM Parameter Store |
 | Automatic moderation | Amazon Bedrock Guardrails (EU cross-region profile) with its own daily execution cap |
 | Anti-abuse | Cloudflare Turnstile, server-side validation, daily caps, IP bans (salted hash), report button, automatic kill switch |
+| Admin page | Amazon Cognito (user pool, mandatory TOTP MFA, hosted login with PKCE), API Gateway JWT authorizer, a dedicated Lambda and a lazy-loaded React route |
 | Operations | CloudWatch dashboard and alarms + SNS email, API access logs, Checkov, Dependabot |
 | CI/CD | GitHub Actions with OIDC (no stored AWS keys) |
 | DNS | Cloudflare |
@@ -56,6 +58,8 @@ flowchart LR
   SSM[SSM Parameter Store<br/>Turnstile secret, IP salt]
   AL[CloudWatch alarm<br/>POST spike]
   KS[Lambda kill switch]
+  AD[Lambda admin<br/>checks the token again]
+  COG[Cognito<br/>MFA, hosted login]
 
   U -->|1. resolves| DNS
   DNS -->|CNAME| CF
@@ -80,9 +84,14 @@ flowchart LR
   AL -.->|SNS| KS
   KS -->|close flag| DDB
   U -.->|CAPTCHA widget| TS
+  U -->|5. admin sign-in| COG
+  U -->|6. moderate with JWT| API
+  API -->|/admin, JWT authorizer| AD
+  API -.->|validates the token| COG
+  AD --> DDB
 ```
 
-The site itself is 100% static: there is no server to run or patch. The browser downloads the compiled app, with the catalog already inside it, from CloudFront. The only dynamic part is the comments API, a small serverless backend (API Gateway, two Lambda functions and DynamoDB) that costs nothing while nobody uses it.
+The site itself is 100% static: there is no server to run or patch. The browser downloads the compiled app, with the catalog already inside it, from CloudFront. The only dynamic part is the comments API, a small serverless backend (API Gateway, Lambda functions and DynamoDB) that costs nothing while nobody uses it.
 
 ### Design decisions
 
@@ -97,8 +106,9 @@ The site itself is 100% static: there is no server to run or patch. The browser 
 - **Automatic kill switch.** A CloudWatch alarm on POST attempts (30 or more in 5 minutes) publishes to an SNS topic that invokes a small Lambda. The Lambda sets a flag in DynamoDB, and both write endpoints (comments and reports) start answering 503 while reading keeps working. It is reopened from the moderation script. Detection takes one to three minutes, so API Gateway throttling remains the first line of defence.
 - **Ratings that cannot be gamed in bulk.** A rating only exists inside a comment, so it is filtered like one and only counts once the comment is published. Publishing or approving a comment updates a per-title aggregate (`sum`, `count`) in the same DynamoDB transaction, so the average can never drift from the approved comments. The frontend ranks titles with a weighted average that mixes in two virtual votes of value 1 (the value of an unrated title), so a single 5 cannot jump a title to the top.
 - **Moderation from the terminal.** `infra/scripts/moderate.py` handles what the filter could not decide (pending comments) and what people report. It approves, rejects or deletes comments, marks which published ones were approved automatically, shows the day's quota usage, and opens or closes the comments. **Reports** go to a separate queue (`rep`): for each reported comment the moderator can dismiss the reports, delete the comment or ban its author. A report never hides or deletes anything by itself, so nobody can censor a comment by mass reporting; a human decides. Bans work on a salted hash of the IP (the IP itself is never stored): the Lambda saves it with each comment, the script bans that hash, and banned IPs get a 403 on both endpoints before any other work. The script strips control characters from comment text so a comment cannot inject escape sequences into the moderator's terminal.
+- **Admin page behind Cognito and MFA.** `/admin` is a lazy-loaded React route: its code does not ship with the public app, it is `noindex` and it is disallowed in `robots.txt`. Sign-in is the authorization-code flow with PKCE against a Cognito user pool with no self sign-up, one user created by Terraform, mandatory TOTP MFA, 14-character passwords and deletion protection. The ID token lives only in the memory of the tab (never in `localStorage` or cookies). API Gateway validates it with a JWT authorizer (issuer and audience) and the `admin` Lambda checks it again: it must be an ID token, with a verified email equal to the administrator's. Its IAM role can read and write the comments table, but an explicit `Deny` on the `#limits` partition (through `dynamodb:LeadingKeys`) means no bug there can touch the daily caps, and it has no access to Bedrock or SSM. Actions that change a title's average (approve, delete) run in one DynamoDB transaction together with the comment, and answer 409 if somebody changed it in between. The audit log records only the action and the title id, never text, nicknames or IP hashes, and the API never returns the IP hash. The Cognito domain and client id are public values: Terraform writes them to GitHub Actions variables for the build, and the CSP allows that domain and nothing else besides the API.
 - **Least privilege, one role per Lambda.** The comments function can use the comments table, read two SSM parameters and call `bedrock:ApplyGuardrail` on one guardrail. The reports function is separate so it can have a much smaller role: it cannot call Bedrock, and it can only write rows whose partition key is `#reports` plus the counter rows (`#limits`), enforced with the `dynamodb:LeadingKeys` IAM condition, so even a bug there could not publish comments or touch ratings and bans. API Gateway can invoke it only through `POST /reports`. The code both functions must run identically (IP hash, CAPTCHA, counters, switches) lives in one shared module that Terraform copies into both zips. The table has deletion protection and point-in-time recovery.
-- **Content-Security-Policy.** The CloudFront Free plan does not allow custom response headers, so the CSP is injected as a `<meta>` tag at build time by a small Vite plugin. It restricts scripts to the app and Cloudflare Turnstile, connections to the comments API, and images to the app and TMDB's image host. (A meta CSP cannot use `frame-ancestors` or report-only mode; that is a known limit of this plan.)
+- **Content-Security-Policy.** The CloudFront Free plan does not allow custom response headers, so the CSP is injected as a `<meta>` tag at build time by a small Vite plugin. It restricts scripts to the app and Cloudflare Turnstile, connections to the comments API and the Cognito login domain, and images to the app and TMDB's image host. (A meta CSP cannot use `frame-ancestors` or report-only mode; that is a known limit of this plan.)
 - **Monitoring and hygiene.** CloudWatch alarms email me through SNS when a Lambda errors or throttles, when the API returns real server errors (500, 502 and 504; the deliberate 503 of a closed form does not count), when traffic is unusual, and when the filter reaches 80% of its daily cap. A CloudWatch dashboard shows the same signals. API Gateway access logs (14-day retention) allow investigating abuse. The Terraform code is scanned with Checkov, with every skipped check documented in `infra/checkov.yaml`, and Dependabot keeps npm packages, GitHub Actions and Terraform providers up to date.
 - **Cost guardrail.** An AWS Budgets alert emails me when the account forecast or spend approaches the monthly threshold.
 - **Keyless CI/CD.** GitHub Actions deploys on every push to `main` using OIDC: AWS trusts GitHub's identity token and hands out short-lived credentials, so no AWS keys are stored in GitHub. The IAM role is scoped to this repository and branch (using GitHub's immutable subject claim, which includes the owner and repository IDs) and can only write to the site bucket and invalidate this distribution.
@@ -108,7 +118,7 @@ The site itself is 100% static: there is no server to run or patch. The browser 
 
 ### Cost
 
-Serving the site costs cents per month: only S3 storage is billed. CloudFront and the WAF are covered by the Free flat-rate plan, and ACM is free. The comments backend is pay-per-use (on-demand DynamoDB, Lambda, HTTP API), and its worst case is bounded by throttling and the daily caps. Bedrock Guardrails is billed per text unit, and its hard cap of 50 executions a day keeps the worst case at a few tenths of a dollar per month.
+Serving the site costs cents per month: only S3 storage is billed. CloudFront and the WAF are covered by the Free flat-rate plan, and ACM is free. The comments backend is pay-per-use (on-demand DynamoDB, Lambda, HTTP API), and its worst case is bounded by throttling and the daily caps. Bedrock Guardrails is billed per text unit, and its hard cap of 50 executions a day keeps the worst case at a few tenths of a dollar per month. Cognito costs nothing here: a single user is far below its free tier of 10,000 monthly active users.
 
 ## Run it locally
 
@@ -152,7 +162,9 @@ terraform plan
 terraform apply
 ```
 
-The site is deployed automatically by GitHub Actions on every push to `main` (`.github/workflows/deploy.yml`). It needs the repository secret `AWS_ROLE_ARN` (Terraform output `github_deploy_role_arn`), and the repository variables `S3_BUCKET`, `CF_DISTRIBUTION_ID`, `COMMENTS_API_URL` and `TURNSTILE_SITE_KEY`, which Terraform keeps in sync through the GitHub provider, so recreating the infrastructure needs no manual step.
+The site is deployed automatically by GitHub Actions on every push to `main` (`.github/workflows/deploy.yml`). It needs the repository secret `AWS_ROLE_ARN` (Terraform output `github_deploy_role_arn`), and the repository variables `S3_BUCKET`, `CF_DISTRIBUTION_ID`, `COMMENTS_API_URL`, `TURNSTILE_SITE_KEY`, `ADMIN_LOGIN_DOMAIN` and `ADMIN_CLIENT_ID`, which Terraform keeps in sync through the GitHub provider, so recreating the infrastructure needs no manual step.
+
+The administrator account is created by Terraform with the `alert_email` address: Cognito emails a temporary password, and the first sign-in asks for a new one and sets up the authenticator app (TOTP). To use `/admin` locally, put `VITE_ADMIN_LOGIN_DOMAIN` and `VITE_ADMIN_CLIENT_ID` (the Terraform outputs `admin_login_domain` and `admin_client_id`) in `.env.local`.
 
 Manual deploy, equivalent to what the workflow does:
 
@@ -165,7 +177,15 @@ aws cloudfront create-invalidation \
 
 ## Moderation
 
-Published comments were already checked by the filter. What needs a human is whatever the filter could not decide (pending) and whatever people report. From a Python environment with `boto3` and AWS credentials:
+Published comments were already checked by the filter. What needs a human is whatever the filter could not decide (pending) and whatever people report. There are two ways to do it.
+
+### Admin page
+
+`/admin` on the site, signed in with the administrator account and its MFA code; no AWS credentials needed. It has three tabs: **Pending** (approve, reject or ban the author), **Reported** (dismiss the reports, delete the comment or ban the author) and **Status** (today's use of the daily caps, and a button to close or reopen the comments and reports). `infra/scripts/admin_probe.py` exercises the same API from the terminal; with `--write-test` it also tests the write actions on fake data and cleans up after itself.
+
+### Terminal script
+
+It does the same and a bit more (it lists and deletes any published comment, and manages bans by address). From a Python environment with `boto3` and AWS credentials:
 
 ```bash
 python infra/scripts/moderate.py
@@ -191,7 +211,9 @@ python infra/scripts/moderate.py
 
 - The catalog is a snapshot: new titles or refreshed TMDB data require running `npm run catalog` and committing the result.
 - Favorites live in the browser only, so they are not shared across devices.
-- Moderation happens in a terminal script that needs my AWS credentials; there is no admin page yet.
+- The approve, reject and delete logic exists twice, in `moderate.py` and in the `admin` Lambda. Both follow the same rules and transactions, but a change in one has to be copied to the other by hand. The admin page cannot list every published comment or unban an address; those still need the terminal script.
+- The admin lists read the table with a scan (there is no index by status) and show at most 200 rows. That is fine at this size and would need an index to grow.
+- The admin page keeps its token in memory only, so a reload means pressing *Entrar* again. Cognito's own session (one hour by default) makes that instant, with no password or MFA while it lasts.
 - Ratings are only as trustworthy as the filter and the moderation behind them: the filter looks for insults and personal data, not for dishonest ratings, so a genuine-looking comment with a fake rating can still be published. The CAPTCHA, the caps, bans and the report button limit manipulation but do not make it impossible, which is why a title's score is shown together with its number of votes.
 - API Gateway throttling is best-effort, so it works as a brake and not as an exact limit. The exact limits are the daily caps enforced in the Lambda. The caps reset at midnight UTC, and a determined attacker with many IPs could still use up the global cap and block new comments for the day, which is the accepted trade-off to keep the cost bounded. The report button has its own, smaller daily caps with the same trade-off.
 - The filter is a classifier: it can miss things and can block harmless text. The link rule is a pattern (`http://`, `www.` and common domain endings), so addresses with other endings such as `.es` or `.de`, or deliberately disguised ones, can slip through. That is what the report button is for.
@@ -210,7 +232,7 @@ python infra/scripts/moderate.py
 - [x] Automatic moderation with Amazon Bedrock Guardrails, with its own daily cap.
 - [x] Report button, with a separate Lambda and a minimal IAM role.
 - [x] Secrets in SSM Parameter Store, automatic kill switch and CloudWatch dashboard.
-- [ ] Small admin page (Amazon Cognito) to moderate without the CLI.
+- [x] Admin page (Amazon Cognito with MFA, JWT authorizer) to moderate without the CLI.
 - [x] OWASP ZAP baseline scan and a review of the security headers: 0 failures; the remaining warnings are informational or limits of the Free plan (see *Security headers*).
 - [x] Catalog snapshot at curation time: no TMDB token in the frontend.
 
