@@ -13,7 +13,7 @@
     "catalog:discover": "node --env-file=.env.local scripts/catalog.mjs discover"
   },
   "dependencies": {
-    "i18next": "^27.2.9",
+    "i18next": "^27.2.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
@@ -24,13 +24,13 @@
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "eslint": "^10.14.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
-    "globals": "^17.13.0",
+    "globals": "^17.15.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vite": "^8.4.0"
+    "vite": "^8.4.1"
   }
 }
